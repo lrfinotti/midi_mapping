@@ -80,10 +80,15 @@ private:
     void rebuildRows();
     void layoutRows();
     void pushMappingsToProcessor();
-    void refreshRowState();
+    int refreshRowState();   // returns the number of clashing (ignored) rows
     void addMapping();
     void removeRow (MappingRow*);
     void importMap();
+    void applyImport (const midimap::MapDocument& doc, const juce::File& file, bool addToCurrent);
+    void showAlert (const juce::String& title, const juce::String& message,
+                    const std::vector<std::pair<juce::String, int>>& buttons,
+                    std::function<void (int)> onResult);
+    void fitAlert();
     void exportMap();
     void launchFileChooser (const juce::String& title, int flags, std::function<void (const juce::File&)> onChosen);
     void fitFileChooserDialog();
@@ -110,7 +115,7 @@ private:
     std::vector<std::unique_ptr<MappingRow>> rows;
 
     std::unique_ptr<juce::FileChooser> fileChooser;
-    juce::ScopedMessageBox confirmBox;
+    juce::Component::SafePointer<juce::AlertWindow> activeAlert;
     juce::TooltipWindow tooltipWindow { this, 600 };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MidiMappingEditor)

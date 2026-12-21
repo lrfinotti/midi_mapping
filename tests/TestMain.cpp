@@ -336,26 +336,72 @@ static void testFileDialogs (const juce::File& pngDir)
     setInt (p, 0, 4, -5, 5);
     pump();
 
-    button (*ed, "Import...")->triggerClick();
-    pump();
-    dialog = findChild<juce::FileChooserDialogBox> (*ed, [] (auto&) { return true; });
-    CHECK (dialog != nullptr);
-    if (dialog == nullptr) return;
-    if (auto* browser = findChild<juce::FileBrowserComponent> (*dialog, [] (auto&) { return true; }))
-        browser->setFileName (file.getFileName());
+    // Import through the dialog; returns false if something was missing
+    auto importFile = [&] (const juce::String& choice, const juce::String& png) -> bool
+    {
+        button (*ed, "Import...")->triggerClick();
+        pump();
+        auto* dlg = findChild<juce::FileChooserDialogBox> (*ed, [] (auto&) { return true; });
+        CHECK (dlg != nullptr);
+        if (dlg == nullptr) return false;
+        if (auto* browser = findChild<juce::FileBrowserComponent> (*dlg, [] (auto&) { return true; }))
+            browser->setFileName (file.getFileName());
+        auto* open = button (*dlg, "Open");
+        CHECK (open != nullptr);
+        if (open == nullptr) return false;
+        open->triggerClick();
+        pump();
+
+        auto* alert = findChild<juce::AlertWindow> (*ed, [] (auto&) { return true; });
+
+        if (choice.isEmpty())
+        {
+            CHECK (alert == nullptr);   // nothing to lose -> no question asked
+            return true;
+        }
+
+        CHECK (alert != nullptr);       // prompt shown inside the editor
+        if (alert == nullptr) return false;
+        CHECK (! alert->isOnDesktop());
+        if (png.isNotEmpty() && pngDir != juce::File())
+            snapshot (*ed, pngDir.getChildFile (png));
+        auto* b = button (*alert, choice);
+        CHECK (b != nullptr);
+        if (b == nullptr) return false;
+        b->triggerClick();
+        pump();
+        CHECK (findChild<juce::AlertWindow> (*ed, [] (auto&) { return true; }) == nullptr);
+        return true;
+    };
+
+    const std::vector<Mapping> fileMappings { { 36, 38 }, { 60, 63 } };
+
+    // Cancel: nothing changes
+    if (! importFile ("Cancel", {})) return;
+    CHECK ((p.getMappings() == std::vector<Mapping> { { 1, 2 } }));
+    CHECK_EQ (p.getDocument().octaves, 4);
+
+    // Add: appended, current shift kept
+    if (! importFile ("Add", "import_prompt.png")) return;
+    CHECK ((p.getMappings() == std::vector<Mapping> { { 1, 2 }, { 36, 38 }, { 60, 63 } }));
+    CHECK_EQ (p.getDocument().octaves, 4);
+
+    // Add again: clashes are kept (and highlighted); first occurrence still wins
+    if (! importFile ("Add", {})) return;
+    CHECK_EQ ((int) p.getMappings().size(), 5);
     if (pngDir != juce::File())
-        snapshot (*ed, pngDir.getChildFile ("import_dialog.png"));
+        snapshot (*ed, pngDir.getChildFile ("after_add.png"));
 
-    auto* open = button (*dialog, "Open");
-    CHECK (open != nullptr);
-    if (open == nullptr) return;
-    open->triggerClick();
-    pump();
-
-    CHECK ((p.getMappings() == std::vector<Mapping> { { 36, 38 }, { 60, 63 } }));
+    // Replace: file contents including its shift
+    if (! importFile ("Replace", {})) return;
+    CHECK (p.getMappings() == fileMappings);
     CHECK_EQ (p.getDocument().octaves, 0);
-    if (pngDir != juce::File())
-        snapshot (*ed, pngDir.getChildFile ("after_import.png"));
+
+    // Empty plugin: imports straight away without asking
+    p.setMappings ({}, true);
+    pump();
+    if (! importFile ({}, {})) return;
+    CHECK (p.getMappings() == fileMappings);
 
     ed->removeFromDesktop();
     ed.reset();

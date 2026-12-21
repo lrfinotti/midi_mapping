@@ -281,23 +281,17 @@ MidiMappingEditor::MidiMappingEditor (MidiMappingProcessor& p)
         if (rows.empty())
             return;
 
-        const auto options = juce::MessageBoxOptions()
-                                 .withIconType (juce::MessageBoxIconType::QuestionIcon)
-                                 .withTitle ("Clear mappings")
-                                 .withMessage ("Remove all " + juce::String ((int) rows.size()) + " mappings?")
-                                 .withButton ("Clear", 1)
-                                 .withButton ("Cancel", 0)
-                                 .withAssociatedComponent (this);
-
-        confirmBox = juce::AlertWindow::showScopedAsync (options, [this] (int result)
-        {
-            if (result == 1)
-            {
-                processor.setMappings ({}, false);
-                rebuildRows();
-                setStatus ("All mappings cleared");
-            }
-        });
+        showAlert ("Clear mappings", "Remove all " + juce::String ((int) rows.size()) + " mappings?",
+                   { { "Clear", 1 }, { "Cancel", 0 } },
+                   [this] (int result)
+                   {
+                       if (result == 1)
+                       {
+                           processor.setMappings ({}, false);
+                           rebuildRows();
+                           setStatus ("All mappings cleared");
+                       }
+                   });
     };
 
     for (auto* b : { &addButton, &importButton, &exportButton, &clearButton })
@@ -342,6 +336,12 @@ MidiMappingEditor::MidiMappingEditor (MidiMappingProcessor& p)
 
 MidiMappingEditor::~MidiMappingEditor()
 {
+    if (activeAlert != nullptr)
+    {
+        removeChildComponent (activeAlert);
+        activeAlert->exitModalState (0);   // deleted asynchronously by the modal manager
+    }
+
     processor.removeChangeListener (this);
     octaveAttachment.reset();
     semitoneAttachment.reset();
@@ -381,7 +381,7 @@ void MidiMappingEditor::layoutRows()
         rows[i]->setBounds (0, (int) i * MappingRow::rowHeight, width, MappingRow::rowHeight);
 }
 
-void MidiMappingEditor::refreshRowState()
+int MidiMappingEditor::refreshRowState()
 {
     std::array<bool, 128> seen {};
     int duplicates = 0;
@@ -404,6 +404,8 @@ void MidiMappingEditor::refreshRowState()
                        + " a source note that is already mapped (highlighted rows are ignored)", true);
     else
         setStatus ({});
+
+    return duplicates;
 }
 
 void MidiMappingEditor::pushMappingsToProcessor()
@@ -494,6 +496,7 @@ void MidiMappingEditor::launchFileChooser (const juce::String& title, int flags,
     });
 
     fitFileChooserDialog();
+    fitAlert();
 }
 
 void MidiMappingEditor::fitFileChooserDialog()
@@ -550,11 +553,104 @@ void MidiMappingEditor::importMap()
             }
 
             safe->processor.lastFileLocation = file;
-            safe->processor.loadDocument (*doc);   // notifies us -> rows rebuilt
-            safe->rebuildRows();
-            safe->setStatus ("Imported " + juce::String ((int) doc->mappings.size()) + " mappings from "
-                             + file.getFileName());
+
+            const auto current = safe->processor.getDocument();
+            const bool hasContent = ! current.mappings.empty() || current.octaves != 0 || current.semitones != 0;
+
+            if (! hasContent)
+            {
+                safe->applyImport (*doc, file, false);
+                return;
+            }
+
+            auto plural = [] (size_t n) { return juce::String ((int) n) + (n == 1 ? " mapping" : " mappings"); };
+
+            safe->showAlert ("Import MIDI map",
+                "The plugin already has " + plural (current.mappings.size())
+                    + (current.octaves != 0 || current.semitones != 0 ? " and a shift set" : "") + ".\n\n"
+                    "Replace: discard the current map and load " + file.getFileName() + " (including its shift).\n\n"
+                    "Add: append the " + plural (doc->mappings.size()) + " from the file to the current ones "
+                    "and keep the current shift. Clashing source notes are highlighted.",
+                { { "Replace", 1 }, { "Add", 2 }, { "Cancel", 0 } },
+                [safe, d = *doc, file] (int result)
+                {
+                    if (safe != nullptr && result != 0)
+                        safe->applyImport (d, file, result == 2);
+                });
         });
+}
+
+void MidiMappingEditor::applyImport (const MapDocument& doc, const juce::File& file, bool addToCurrent)
+{
+    const auto count = juce::String ((int) doc.mappings.size()) + (doc.mappings.size() == 1 ? " mapping" : " mappings");
+
+    if (addToCurrent)
+    {
+        auto merged = processor.getMappings();
+        merged.insert (merged.end(), doc.mappings.begin(), doc.mappings.end());
+        processor.setMappings (std::move (merged), false);
+        rebuildRows();
+
+        const auto clashes = refreshRowState();
+        setStatus ("Added " + count + " from " + file.getFileName()
+                       + (clashes > 0 ? " - " + juce::String (clashes) + (clashes == 1 ? " clash" : " clashes")
+                                          + " highlighted (ignored until resolved)"
+                                      : juce::String()),
+                   clashes > 0);
+    }
+    else
+    {
+        processor.loadDocument (doc);   // also notifies us asynchronously
+        rebuildRows();
+        const auto clashes = refreshRowState();
+        setStatus ("Loaded " + count + " from " + file.getFileName()
+                       + (clashes > 0 ? " - " + juce::String (clashes) + " highlighted rows are ignored" : juce::String()),
+                   clashes > 0);
+    }
+}
+
+void MidiMappingEditor::showAlert (const juce::String& title, const juce::String& message,
+                                   const std::vector<std::pair<juce::String, int>>& buttons,
+                                   std::function<void (int)> onResult)
+{
+    if (activeAlert != nullptr)
+        activeAlert->exitModalState (0);
+
+    // Shown inside the editor (not as a separate desktop window), so it can't end
+    // up hidden behind the host's plugin window.
+    auto* alert = new juce::AlertWindow (title, message, juce::MessageBoxIconType::NoIcon, this);
+
+    for (size_t i = 0; i < buttons.size(); ++i)
+    {
+        const auto& [text, code] = buttons[i];
+        alert->addButton (text, code,
+                          i == 0 ? juce::KeyPress (juce::KeyPress::returnKey)
+                                 : (code == 0 ? juce::KeyPress (juce::KeyPress::escapeKey) : juce::KeyPress()));
+    }
+
+    addAndMakeVisible (alert);   // takes it off the desktop and makes it a child
+    activeAlert = alert;
+    fitAlert();
+
+    alert->enterModalState (true,
+        juce::ModalCallbackFunction::create ([safe = juce::Component::SafePointer<MidiMappingEditor> (this),
+                                              onResult = std::move (onResult)] (int result)
+        {
+            if (safe != nullptr && onResult != nullptr)
+                onResult (result);
+        }),
+        true);
+}
+
+void MidiMappingEditor::fitAlert()
+{
+    if (activeAlert == nullptr)
+        return;
+
+    auto area = getLocalBounds().reduced (20);
+    auto bounds = activeAlert->getBounds().withSizeKeepingCentre (juce::jmin (activeAlert->getWidth(), area.getWidth()),
+                                                                  juce::jmin (activeAlert->getHeight(), area.getHeight()));
+    activeAlert->setBounds (bounds.withCentre (getLocalBounds().getCentre()));
 }
 
 void MidiMappingEditor::setStatus (const juce::String& text, bool isError)
@@ -630,4 +726,5 @@ void MidiMappingEditor::resized()
     layoutRows();
 
     fitFileChooserDialog();
+    fitAlert();
 }

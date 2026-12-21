@@ -10,6 +10,10 @@ MIDI notes on a MIDI track.
   picked with drop-downs (note name + octave) or typed directly: `D#6`, `Eb3`,
   `c4` or a MIDI number such as `63`.
 - **Export…** / **Import…** save and load the map as a small human-readable XML file.
+  If the plugin already has mappings or a shift, Import asks whether to
+  **Replace** them with the file, including its shift, or **Add** the file's
+  mappings to the current ones, keeping the current shift. Source notes that
+  clash after adding are highlighted for you to resolve.
 - The map and shift values are also saved with your Ardour session.
 
 ## How notes are processed
