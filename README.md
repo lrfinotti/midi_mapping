@@ -3,8 +3,9 @@
 A small VST3 MIDI effect for Linux (tested with Ardour) that remaps and transposes
 MIDI notes on a MIDI track.
 
-- **Octave** (-5 … +5) and **Semitone** (-12 … +12) shift drop-downs at the top
-  (both automatable host parameters).
+- **Octave** (-5 … +5) and **Semitone** (-12 … +12) shift drop-downs (both
+  automatable host parameters). They sit at the bottom because the shift is
+  applied after the mappings.
 - **+ Add mapping** adds a row that sends one note to another. Each note can be
   picked with drop-downs (note name + octave) or typed directly: `D#6`, `Eb3`,
   `c4` or a MIDI number such as `63`.

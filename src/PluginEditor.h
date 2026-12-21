@@ -87,10 +87,12 @@ private:
     void exportMap();
     void setStatus (const juce::String& text, bool isError = false);
 
+    static constexpr int headerHeight = 56, shiftHeight = 56, statusHeight = 28;
+
     MidiMappingProcessor& processor;
     std::unique_ptr<LookAndFeel> lnf;
 
-    juce::Label titleLabel, octaveLabel, semitoneLabel;
+    juce::Label titleLabel, shiftHeader, octaveLabel, semitoneLabel;
     juce::ComboBox octaveBox, semitoneBox;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> octaveAttachment, semitoneAttachment;
 

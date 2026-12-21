@@ -310,6 +310,12 @@ MidiMappingEditor::MidiMappingEditor (MidiMappingProcessor& p)
         addAndMakeVisible (l);
     }
     fromHeader.setText ("FROM", juce::dontSendNotification);
+
+    shiftHeader.setText ("THEN SHIFT ALL NOTES", juce::dontSendNotification);
+    shiftHeader.setColour (juce::Label::textColourId, colours::dimText);
+    shiftHeader.setFont (juce::FontOptions (13.0f, juce::Font::bold));
+    shiftHeader.setTooltip ("Applied after the mappings above, to mapped and unmapped notes alike");
+    addAndMakeVisible (shiftHeader);
     toHeader.setText ("TO", juce::dontSendNotification);
 
     emptyHint.setText ("No mappings yet. Click + to add one.\nUnmapped notes pass through unchanged.",
@@ -330,8 +336,8 @@ MidiMappingEditor::MidiMappingEditor (MidiMappingProcessor& p)
     rebuildRows();
 
     setResizable (true, true);
-    setResizeLimits (620, 280, 1400, 1600);
-    setSize (620, 460);
+    setResizeLimits (620, 330, 1400, 1600);
+    setSize (620, 500);
 }
 
 MidiMappingEditor::~MidiMappingEditor()
@@ -548,40 +554,50 @@ void MidiMappingEditor::paint (juce::Graphics& g)
 
     // Header band
     g.setColour (colours::panel);
-    g.fillRect (0, 0, getWidth(), 56);
+    g.fillRect (0, 0, getWidth(), headerHeight);
     g.setColour (colours::outline);
-    g.drawHorizontalLine (56, 0.0f, (float) getWidth());
+    g.drawHorizontalLine (headerHeight, 0.0f, (float) getWidth());
 
-    // Column header underline and status separator
+    // Column header underline
     g.drawHorizontalLine (viewport.getY() - 1, 12.0f, (float) getWidth() - 12.0f);
-    g.drawHorizontalLine (getHeight() - 28, 0.0f, (float) getWidth());
+
+    // Shift panel (applied after the mapping) and status bar
+    const auto shiftTop = getHeight() - statusHeight - shiftHeight;
+    g.setColour (colours::panel);
+    g.fillRect (0, shiftTop, getWidth(), shiftHeight);
+    g.setColour (colours::outline);
+    g.drawHorizontalLine (shiftTop, 0.0f, (float) getWidth());
+    g.drawHorizontalLine (getHeight() - statusHeight, 0.0f, (float) getWidth());
 }
 
 void MidiMappingEditor::resized()
 {
     auto r = getLocalBounds();
 
-    // Header: title + global shift
-    auto header = r.removeFromTop (56).reduced (14, 12);
-    semitoneBox.setBounds (header.removeFromRight (72));
-    semitoneLabel.setBounds (header.removeFromRight (74));
-    header.removeFromRight (12);
-    octaveBox.setBounds (header.removeFromRight (64));
-    octaveLabel.setBounds (header.removeFromRight (60));
+    // Header: title + file actions
+    auto header = r.removeFromTop (headerHeight).reduced (14, 12);
+    clearButton.setBounds (header.removeFromRight (70));
+    header.removeFromRight (8);
+    exportButton.setBounds (header.removeFromRight (90));
+    header.removeFromRight (8);
+    importButton.setBounds (header.removeFromRight (90));
     titleLabel.setBounds (header);
 
     // Status bar
-    statusLabel.setBounds (r.removeFromBottom (28).reduced (10, 0));
+    statusLabel.setBounds (r.removeFromBottom (statusHeight).reduced (10, 0));
+
+    // Global shift, at the bottom because it is applied after the mappings
+    auto shift = r.removeFromBottom (shiftHeight).reduced (14, 12);
+    shiftHeader.setBounds (shift.removeFromLeft (180));
+    semitoneBox.setBounds (shift.removeFromRight (72));
+    semitoneLabel.setBounds (shift.removeFromRight (74));
+    shift.removeFromRight (12);
+    octaveBox.setBounds (shift.removeFromRight (64));
+    octaveLabel.setBounds (shift.removeFromRight (60));
 
     // Toolbar
     auto toolbar = r.removeFromTop (48).reduced (12, 10);
     addButton.setBounds (toolbar.removeFromLeft (140));
-    toolbar.removeFromLeft (8);
-    clearButton.setBounds (toolbar.removeFromRight (70));
-    toolbar.removeFromRight (8);
-    exportButton.setBounds (toolbar.removeFromRight (90));
-    toolbar.removeFromRight (8);
-    importButton.setBounds (toolbar.removeFromRight (90));
 
     // Column headers (aligned with MappingRow layout)
     auto headers = r.removeFromTop (22).withTrimmedLeft (12);
