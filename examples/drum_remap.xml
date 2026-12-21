@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<midi_mapping version="1">
+  <transpose octaves="0" semitones="0"/>
+  <map from="C2" to="D2"/>
+  <map from="C#2" to="F#2"/>
+  <map from="Eb2" to="A#2"/>
+  <map from="60" to="C3"/>
+</midi_mapping>
