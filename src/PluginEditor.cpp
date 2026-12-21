@@ -472,21 +472,46 @@ static juce::File defaultLocation (const juce::File& last)
     return juce::File::getSpecialLocation (juce::File::userHomeDirectory).getChildFile ("midi_map.xml");
 }
 
+void MidiMappingEditor::launchFileChooser (const juce::String& title, int flags,
+                                           std::function<void (const juce::File&)> onChosen)
+{
+    // JUCE's "native" Linux dialog runs kdialog/zenity as child processes. Inside
+    // hosts that set LD_LIBRARY_PATH to their bundled libraries (e.g. the official
+    // Ardour binaries) those programs fail to start, so no dialog ever appears.
+    // Use JUCE's built-in, statically linked file browser instead, shown inside
+    // the plugin window (parent component = this editor).
+    fileChooser = std::make_unique<juce::FileChooser> (title, defaultLocation (processor.lastFileLocation), "*.xml",
+                                                       false,   // useOSNativeDialogBox
+                                                       false,   // treatFilePackagesAsDirectories
+                                                       this);   // parent: embed in the editor
+
+    fileChooser->launchAsync (flags, [onChosen = std::move (onChosen)] (const juce::FileChooser& fc)
+    {
+        const auto file = fc.getResult();
+
+        if (file != juce::File())
+            onChosen (file);
+    });
+
+    fitFileChooserDialog();
+}
+
+void MidiMappingEditor::fitFileChooserDialog()
+{
+    for (auto* child : getChildren())
+        if (auto* dialog = dynamic_cast<juce::FileChooserDialogBox*> (child))
+            dialog->setBounds (getLocalBounds().reduced (8));
+}
+
 void MidiMappingEditor::exportMap()
 {
-    fileChooser = std::make_unique<juce::FileChooser> ("Export MIDI map", defaultLocation (processor.lastFileLocation), "*.xml");
-
-    fileChooser->launchAsync (juce::FileBrowserComponent::saveMode
-                                | juce::FileBrowserComponent::canSelectFiles
-                                | juce::FileBrowserComponent::warnAboutOverwriting,
-        [safe = juce::Component::SafePointer<MidiMappingEditor> (this)] (const juce::FileChooser& fc)
+    launchFileChooser ("Export MIDI map",
+                       juce::FileBrowserComponent::saveMode
+                         | juce::FileBrowserComponent::canSelectFiles
+                         | juce::FileBrowserComponent::warnAboutOverwriting,
+        [safe = juce::Component::SafePointer<MidiMappingEditor> (this)] (juce::File file)
         {
             if (safe == nullptr)
-                return;
-
-            auto file = fc.getResult();
-
-            if (file == juce::File())
                 return;
 
             if (! file.hasFileExtension ("xml"))
@@ -508,17 +533,11 @@ void MidiMappingEditor::exportMap()
 
 void MidiMappingEditor::importMap()
 {
-    fileChooser = std::make_unique<juce::FileChooser> ("Import MIDI map", defaultLocation (processor.lastFileLocation), "*.xml");
-
-    fileChooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
-        [safe = juce::Component::SafePointer<MidiMappingEditor> (this)] (const juce::FileChooser& fc)
+    launchFileChooser ("Import MIDI map",
+                       juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+        [safe = juce::Component::SafePointer<MidiMappingEditor> (this)] (const juce::File& file)
         {
             if (safe == nullptr)
-                return;
-
-            const auto file = fc.getResult();
-
-            if (file == juce::File())
                 return;
 
             juce::String error;
@@ -609,4 +628,6 @@ void MidiMappingEditor::resized()
     viewport.setBounds (list);
     emptyHint.setBounds (list);
     layoutRows();
+
+    fitFileChooserDialog();
 }

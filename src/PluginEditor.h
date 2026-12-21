@@ -85,6 +85,8 @@ private:
     void removeRow (MappingRow*);
     void importMap();
     void exportMap();
+    void launchFileChooser (const juce::String& title, int flags, std::function<void (const juce::File&)> onChosen);
+    void fitFileChooserDialog();
     void setStatus (const juce::String& text, bool isError = false);
 
     static constexpr int headerHeight = 56, shiftHeight = 56, statusHeight = 28;

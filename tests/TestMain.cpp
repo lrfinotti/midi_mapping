@@ -260,6 +260,108 @@ static void testVst3 (const juce::File& pngOut)
     }
 }
 
+//==============================================================================
+// Drives the real editor: Export... -> Save, change mappings, Import... -> Open.
+template <typename T>
+static T* findChild (juce::Component& root, std::function<bool (T&)> pred)
+{
+    for (auto* c : root.getChildren())
+    {
+        if (auto* t = dynamic_cast<T*> (c); t != nullptr && c->isShowing() && pred (*t))
+            return t;
+        if (auto* found = findChild<T> (*c, pred))
+            return found;
+    }
+    return nullptr;
+}
+
+static juce::TextButton* button (juce::Component& root, const juce::String& text)
+{
+    return findChild<juce::TextButton> (root, [&] (juce::TextButton& b) { return b.getButtonText() == text; });
+}
+
+static void pump (int ms = 300)
+{
+    juce::MessageManager::getInstance()->runDispatchLoopUntil (ms);
+}
+
+static void snapshot (juce::Component& c, const juce::File& out)
+{
+    auto img = c.createComponentSnapshot (c.getLocalBounds(), true, 2.0f);
+    out.deleteFile();
+    juce::FileOutputStream os (out);
+    juce::PNGImageFormat().writeImageToStream (img, os);
+}
+
+static void testFileDialogs (const juce::File& pngDir)
+{
+    const auto dir = juce::File::createTempFile ("midi_mapping_test");
+    dir.createDirectory();
+    const auto file = dir.getChildFile ("test_map.xml");
+
+    MidiMappingProcessor p;
+    p.setMappings ({ { 36, 38 }, { 60, 63 } }, false);
+    p.lastFileLocation = file;
+    std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor());
+
+    // On screen so the components are "showing" (needed for real clicks)
+    ed->addToDesktop (juce::ComponentPeer::windowHasTitleBar);
+    ed->setVisible (true);
+    pump();
+
+    auto* exportButton = button (*ed, "Export...");
+    CHECK (exportButton != nullptr);
+    if (exportButton == nullptr) return;
+    exportButton->triggerClick();
+    pump();
+
+    auto* dialog = findChild<juce::FileChooserDialogBox> (*ed, [] (auto&) { return true; });
+    CHECK (dialog != nullptr);   // dialog opened inside the editor
+    if (dialog == nullptr) return;
+    if (pngDir != juce::File())
+        snapshot (*ed, pngDir.getChildFile ("export_dialog.png"));
+
+    auto* save = button (*dialog, "Save");
+    CHECK (save != nullptr);
+    if (save == nullptr) return;
+    save->triggerClick();
+    pump();
+
+    CHECK (file.existsAsFile());
+    std::cout << "Exported via dialog:\n" << file.loadFileAsString() << "\n";
+    CHECK (findChild<juce::FileChooserDialogBox> (*ed, [] (auto&) { return true; }) == nullptr);
+
+    // Change state, then import it back
+    p.setMappings ({ { 1, 2 } }, true);
+    setInt (p, 0, 4, -5, 5);
+    pump();
+
+    button (*ed, "Import...")->triggerClick();
+    pump();
+    dialog = findChild<juce::FileChooserDialogBox> (*ed, [] (auto&) { return true; });
+    CHECK (dialog != nullptr);
+    if (dialog == nullptr) return;
+    if (auto* browser = findChild<juce::FileBrowserComponent> (*dialog, [] (auto&) { return true; }))
+        browser->setFileName (file.getFileName());
+    if (pngDir != juce::File())
+        snapshot (*ed, pngDir.getChildFile ("import_dialog.png"));
+
+    auto* open = button (*dialog, "Open");
+    CHECK (open != nullptr);
+    if (open == nullptr) return;
+    open->triggerClick();
+    pump();
+
+    CHECK ((p.getMappings() == std::vector<Mapping> { { 36, 38 }, { 60, 63 } }));
+    CHECK_EQ (p.getDocument().octaves, 0);
+    if (pngDir != juce::File())
+        snapshot (*ed, pngDir.getChildFile ("after_import.png"));
+
+    ed->removeFromDesktop();
+    ed.reset();
+    dir.deleteRecursively();
+}
+
 int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI init;
@@ -268,6 +370,7 @@ int main (int argc, char** argv)
     testXml();
     testProcessor();
     testVst3 (argc > 1 ? juce::File (juce::String (argv[1])) : juce::File());
+    testFileDialogs (argc > 1 ? juce::File (juce::String (argv[1])).getParentDirectory() : juce::File());
 
     std::cout << (failures == 0 ? "ALL TESTS PASSED" : juce::String (failures) + " FAILURE(S)") << "\n";
     return failures == 0 ? 0 : 1;

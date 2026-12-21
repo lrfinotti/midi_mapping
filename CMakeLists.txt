@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(midi_mapping VERSION 0.1.0 LANGUAGES C CXX)
+project(midi_mapping VERSION 0.1.1 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -126,6 +126,7 @@ if(MIDI_MAPPING_BUILD_TESTS)
         JUCE_WEB_BROWSER=0
         JUCE_USE_CURL=0
         JUCE_PLUGINHOST_VST3=1
+        JUCE_MODAL_LOOPS_PERMITTED=1
         ${X11_FEATURE_DEFS}
         MIDI_MAPPING_VST3_PATH="${MIDI_MAPPING_BUNDLE}")
     target_link_libraries(midi_mapping_tests PRIVATE
