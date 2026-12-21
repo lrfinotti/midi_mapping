@@ -40,6 +40,13 @@ Exported files use sharp note names. When importing, flats (`Eb3`) and plain MID
 numbers (`from="60"`) work too. `<transpose>` is optional. See
 [examples/drum_remap.xml](examples/drum_remap.xml).
 
+## Binary release
+
+A prebuilt x86_64 binary built on Debian Sid (it needs glibc ≥ 2.43, libfreetype6
+and libfontconfig1) is attached to each
+[GitHub release](https://github.com/lrfinotti/midi_mapping/releases). Unpack it and
+copy `midi_mapping.vst3` to `~/.vst3/`.
+
 ## Building
 
 Requirements: CMake ≥ 3.22, a C++20 compiler, Ninja (optional) and the X11,
